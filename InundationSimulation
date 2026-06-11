@@ -1,0 +1,64 @@
+def CNN_GRU_Model_Improved(x_train, Y, x_test, Y_test, steps, features, outputs, num_heads=6, attention_dropout=0.0039):
+    print('Running the improved CNN-GRU model with attention and GRU...')
+
+    # Input layer
+    input_layer = Input(shape=(steps, features))
+
+    # Convolutional layers
+    conv1 = Conv1D(32, kernel_size=1, activation='relu')(input_layer)
+    conv2 = Conv1D(128, kernel_size=1, activation='relu')(conv1)
+
+    # GRU input
+    gru_input = conv2
+
+    # GRU layer
+    gru = GRU(32, return_sequences=True)(gru_input)
+
+    # Self-attention mechanism (Multi-Head Attention)
+    multi_head_attention = MultiHeadAttention(key_dim=features // num_heads, num_heads=num_heads)
+    attention_output = multi_head_attention(gru, gru, gru)  # Use the same input for query, key, and value
+
+    # Add and normalize the attention output
+    attention_output = Add()([gru, attention_output])
+    attention_output = LayerNormalization()(attention_output)
+
+    # Apply Attention Regularization (Dropout)
+    attention_output = Dropout(attention_dropout)(attention_output)
+
+    # Flatten and fully connected layers
+    flatten = Flatten()(attention_output)
+    dense1 = Dense(32, activation='relu')(flatten)
+    dense2 = Dense(64, activation='relu')(dense1)
+    dense3 = Dense(128, activation='relu')(dense2)
+
+    # Output layer
+    output_layer = Dense(outputs)(dense3)
+
+    # Create the model
+    model = Model(inputs=input_layer, outputs=output_layer)
+    optimizer = Adam(lr=0.001)
+    model.compile(loss='mse', metrics=['mse'], optimizer=optimizer)
+    print(model.summary())
+
+    # Start time
+    start = timeit.default_timer()
+
+    # Early stopping callback
+    monitor = EarlyStopping(monitor='val_loss', min_delta=1e-3, patience=5, verbose=1, mode='auto')
+
+    # Train the model
+    history = model.fit(x_train, Y, validation_data=(x_test, Y_test), batch_size=10, callbacks=[monitor], verbose=0, epochs=100)
+
+    # Stop time
+    stop = timeit.default_timer()
+    print('Time: ', stop - start)
+
+    # Plot history
+    plt.plot(history.history['loss'], label='train')
+    plt.plot(history.history['val_loss'], label='test')
+    plt.xlabel('epochs')
+    plt.ylabel('loss')
+    plt.legend()
+    plt.show()
+
+    return model
